@@ -1,0 +1,1028 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulasi Pendaratan Roket — Newton-Raphson</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap');
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg: #060b14;
+    --surface: #0c1424;
+    --surface2: #111d30;
+    --border: rgba(56, 139, 253, 0.2);
+    --border-bright: rgba(56, 139, 253, 0.45);
+    --blue: #60a5fa;
+    --blue-dim: rgba(96,165,250,0.12);
+    --green: #4ade80;
+    --green-dim: rgba(74,222,128,0.12);
+    --amber: #fbbf24;
+    --text: #f1f5f9;
+    --text-muted: #94a3b8;
+    --text-dim: #64748b;
+    --mono: 'Space Mono', monospace;
+    --sans: 'Space Grotesk', sans-serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    padding: 32px 16px;
+    background-image: radial-gradient(ellipse 60% 40% at 50% -10%, rgba(96,165,250,0.08) 0%, transparent 70%);
+  }
+
+  .page { max-width: 900px; margin: 0 auto; }
+
+  /* HEADER */
+  .header {
+    text-align: center;
+    margin-bottom: 40px;
+    padding-bottom: 32px;
+    border-bottom: 1px solid var(--border);
+    position: relative;
+  }
+  .header::after {
+    content: '';
+    position: absolute;
+    bottom: -1px; left: 50%;
+    transform: translateX(-50%);
+    width: 120px; height: 1px;
+    background: var(--blue);
+    opacity: 0.7;
+  }
+  .header .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    color: var(--blue);
+    background: var(--blue-dim);
+    border: 1px solid var(--border-bright);
+    padding: 5px 14px;
+    border-radius: 20px;
+    margin-bottom: 16px;
+    text-transform: uppercase;
+  }
+  .header h1 {
+    font-size: clamp(28px, 5vw, 44px);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #ffffff;
+    line-height: 1.1;
+    margin-bottom: 8px;
+  }
+  .header h1 span { color: var(--blue); }
+  .header p {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--text-muted);
+    letter-spacing: 0.05em;
+  }
+
+  /* GRID */
+  .grid-main { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  @media (max-width: 640px) { .grid-main { grid-template-columns: 1fr; } }
+
+  /* PANELS */
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+  .panel::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--border-bright), transparent);
+  }
+  .panel-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .panel-label::before {
+    content: '';
+    width: 6px; height: 6px;
+    background: var(--blue);
+    border-radius: 50%;
+    display: inline-block;
+    box-shadow: 0 0 6px var(--blue);
+  }
+
+  /* EQUATION BOX */
+  .equation-box {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin-bottom: 14px;
+  }
+  .equation-box .eq-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-muted);
+    letter-spacing: 0.1em;
+    margin-bottom: 6px;
+    text-transform: uppercase;
+  }
+  .equation-box .eq-main {
+    font-family: var(--mono);
+    font-size: 14px;
+    color: #ffffff;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .equation-box .eq-deriv {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: #c4d4f0;
+    margin-top: 4px;
+  }
+  .eq-accent { color: var(--blue); }
+
+  /* EDITABLE EQUATION SECTION */
+  .eq-edit-section {
+    margin-bottom: 14px;
+  }
+  .eq-edit-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .eq-edit-row label {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    min-width: 70px;
+  }
+  .eq-edit-row input {
+    flex: 1;
+    background: var(--surface2);
+    border: 1px solid var(--border-bright);
+    border-radius: 8px;
+    color: #ffffff;
+    font-family: var(--mono);
+    font-size: 13px;
+    padding: 7px 10px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .eq-edit-row input:focus { border-color: var(--blue); box-shadow: 0 0 0 2px rgba(96,165,250,0.15); }
+  .eq-edit-hint {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: #ffffff;
+    margin-bottom: 10px;
+    padding: 6px 10px;
+    background: rgba(96,165,250,0.05);
+    border-radius: 6px;
+    border: 1px solid rgba(96,165,250,0.1);
+    line-height: 1.6;
+  }
+
+  /* INPUT x0 */
+  .input-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .input-row label {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    font-weight: 700;
+  }
+  .input-row input {
+    flex: 1;
+    background: var(--surface2);
+    border: 1px solid var(--border-bright);
+    border-radius: 8px;
+    color: #ffffff;
+    font-family: var(--mono);
+    font-size: 14px;
+    padding: 8px 12px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .input-row input:focus { border-color: var(--blue); box-shadow: 0 0 0 2px rgba(96,165,250,0.15); }
+
+  /* BUTTON */
+  .btn-launch {
+    width: 100%;
+    padding: 12px;
+    background: var(--blue);
+    color: #060b14;
+    border: none;
+    border-radius: 10px;
+    font-family: var(--sans);
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    letter-spacing: 0.03em;
+    transition: all 0.2s;
+  }
+  .btn-launch:hover { background: #93c5fd; transform: translateY(-1px); }
+  .btn-launch:active { transform: translateY(0); }
+  .btn-launch.active { background: #166534; border: 1px solid var(--green); color: var(--green); }
+  .btn-launch:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+  /* STAT CARDS */
+  .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .stat-card .stat-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+    font-weight: 400;
+  }
+  .stat-card .stat-val {
+    font-family: var(--mono);
+    font-size: 20px;
+    font-weight: 700;
+    color: #ffffff;
+  }
+  .stat-card .stat-val.green { color: var(--green); }
+  .stat-card .stat-val.blue  { color: var(--blue); }
+  .stat-card .stat-val.amber { color: var(--amber); }
+
+  /* SIM CANVAS WRAP */
+  .sim-wrap {
+    margin-bottom: 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .sim-label-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  .sim-label-bar .left {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-muted);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+  }
+  #missionStatus {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    padding: 4px 12px;
+    border-radius: 20px;
+    color: var(--amber);
+    background: rgba(251,191,36,0.1);
+    border: 1px solid rgba(251,191,36,0.35);
+    transition: all 0.4s;
+  }
+  #missionStatus.green-status {
+    color: var(--green);
+    background: var(--green-dim);
+    border-color: rgba(74,222,128,0.4);
+  }
+
+  canvas#simCanvas {
+    display: block;
+    width: 100%;
+    height: 320px;
+  }
+
+  /* PROGRESS */
+  .progress-wrap {
+    padding: 10px 20px 14px;
+    border-top: 1px solid var(--border);
+  }
+  .progress-track {
+    width: 100%;
+    height: 3px;
+    background: var(--surface2);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--blue);
+    border-radius: 10px;
+    transition: width 2.6s ease-out;
+    box-shadow: 0 0 8px var(--blue);
+  }
+
+  /* TABLE */
+  .table-panel { margin-bottom: 16px; }
+  .table-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-family: var(--mono); }
+  table th {
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    padding: 10px 14px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+    font-weight: 700;
+    background: rgba(96,165,250,0.05);
+  }
+  table th:not(:first-child) { text-align: right; }
+  table td {
+    padding: 10px 14px;
+    font-size: 13px;
+    color: var(--text);
+    border-bottom: 1px solid var(--border);
+    transition: background 0.15s;
+  }
+  table td:not(:first-child) { text-align: right; }
+  table tbody tr:hover td { background: var(--surface2); }
+  table tbody tr:last-child td { border-bottom: none; }
+  .td-iter { font-weight: 700; color: var(--blue); font-size: 13px; }
+  .td-x    { color: #ffffff; font-weight: 700; }
+  .td-fx   { color: var(--text-muted); }
+  .td-fx.near-zero { color: var(--green); font-weight: 700; }
+  .empty-state {
+    padding: 32px;
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-dim);
+    letter-spacing: 0.05em;
+  }
+
+  /* RESULT BOX */
+  #resultBox {
+    display: none;
+    background: rgba(74,222,128,0.05);
+    border: 1px solid rgba(74,222,128,0.35);
+    border-radius: 10px;
+    padding: 16px 20px;
+    margin-top: 16px;
+  }
+  #resultBox.show { display: block; }
+  .result-title {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--green);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+  }
+  .result-title::before {
+    content: '';
+    width: 6px; height: 6px;
+    background: var(--green);
+    border-radius: 50%;
+    box-shadow: 0 0 8px var(--green);
+  }
+  .result-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  .result-item .r-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 4px;
+    font-weight: 400;
+  }
+  .result-item .r-val {
+    font-family: var(--mono);
+    font-size: 18px;
+    font-weight: 700;
+    color: #ffffff;
+  }
+  .result-item .r-val.green { color: var(--green); }
+
+  /* FORMULA GUIDE */
+  .formula-guide {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--blue);
+    border-radius: 0 10px 10px 0;
+    padding: 14px 18px;
+    margin-bottom: 16px;
+  }
+  .formula-guide .fg-title {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--blue);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    font-weight: 700;
+  }
+  .formula-guide .fg-formula {
+    font-family: var(--mono);
+    font-size: 15px;
+    font-weight: 700;
+    color: #ffffff;
+    margin-bottom: 8px;
+  }
+  .formula-guide ul { list-style: none; padding: 0; }
+  .formula-guide ul li {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: #c4d4f0;
+    padding: 3px 0;
+  }
+  .formula-guide ul li::before { content: '→ '; color: var(--blue); }
+
+  /* ERROR MESSAGE */
+  #eqError {
+    display: none;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: #f87171;
+    background: rgba(248,113,113,0.1);
+    border: 1px solid rgba(248,113,113,0.3);
+    border-radius: 6px;
+    padding: 6px 10px;
+    margin-top: 8px;
+  }
+  #eqError.show { display: block; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="badge">◈ Kelompok 4 · Metode Numerik</div>
+    <h1>Simulasi Pendaratan <span>Roket</span></h1>
+    <p>Newton-Raphson Root Finding Method</p>
+  </div>
+
+  <!-- GRID: Control + Stats -->
+  <div class="grid-main">
+
+    <!-- LEFT: MISSION CONTROL -->
+    <div class="panel">
+      <div class="panel-label">Mission Control</div>
+
+      <!-- Current equation display -->
+      <div class="equation-box">
+        <div class="eq-label">Persamaan Aktif</div>
+        <div class="eq-main" id="eqDisplay">f(x) = x³ - 6x² + 11x - 6</div>
+        <div class="eq-deriv" id="dfDisplay">f'(x) = 3x² - 12x + 11</div>
+      </div>
+
+      <!-- Editable equations -->
+      <div class="eq-edit-section">
+        <div class="eq-edit-hint">
+          ✏️ Gunakan: <b>x**2</b> untuk x², <b>x**3</b> untuk x³, <b>Math.sin(x)</b>, dll.<br>
+          Contoh: <b>x**3 - 6*x**2 + 11*x - 6</b>
+        </div>
+        <div class="eq-edit-row">
+          <label>f(x) =</label>
+          <input type="text" id="fxInput" value="x**3 - 6*x**2 + 11*x - 6" placeholder="contoh: x**3 - 6*x**2 + 11*x - 6">
+        </div>
+        <div class="eq-edit-row">
+          <label>f'(x) =</label>
+          <input type="text" id="dfxInput" value="3*x**2 - 12*x + 11" placeholder="contoh: 3*x**2 - 12*x + 11">
+        </div>
+        <div id="eqError">⚠ Persamaan tidak valid. Cek kembali penulisan.</div>
+      </div>
+
+      <!-- x0 input -->
+      <div class="input-row">
+        <label>x₀ =</label>
+        <input type="number" id="x0" value="3.5" step="0.1">
+      </div>
+
+      <button class="btn-launch" id="startBtn" onclick="runSimulation()">
+        ▶ Mulai Simulasi
+      </button>
+    </div>
+
+    <!-- RIGHT: STATS -->
+    <div class="panel">
+      <div class="panel-label">Statistik Misi</div>
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">Target x*</div>
+          <div class="stat-val blue" id="statTarget">—</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Total Iterasi</div>
+          <div class="stat-val amber" id="statIter">—</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Δx Iterasi Terakhir</div>
+          <div class="stat-val" id="statError" style="font-size:15px">—</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Status</div>
+          <div class="stat-val green" id="statStatus">STANDBY</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FORMULA GUIDE -->
+  <div class="formula-guide">
+    <div class="fg-title">Rumus Newton-Raphson</div>
+    <div class="fg-formula">x<sub style="font-size:11px">n+1</sub> = x<sub style="font-size:11px">n</sub> − f(x<sub style="font-size:11px">n</sub>) / f'(x<sub style="font-size:11px">n</sub>)</div>
+    <ul>
+      <li>Tentukan turunan pertama f'(x) dari soal yang diketahui</li>
+      <li>Buat tabel penolong dengan iterasi dari nilai awal x₀</li>
+      <li>Iterasi berhenti jika f(xₙ) ≈ 0 dan Δx ≤ ε (batas toleransi = 0.0001)</li>
+    </ul>
+  </div>
+
+  <!-- SIMULATION CANVAS -->
+  <div class="sim-wrap">
+    <div class="sim-label-bar">
+      <span class="left">◈ Area Simulasi</span>
+      <span id="missionStatus">⬡ MENUNGGU PELUNCURAN</span>
+    </div>
+    <canvas id="simCanvas"></canvas>
+    <div class="progress-wrap">
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ITERATION TABLE -->
+  <div class="panel table-panel">
+    <div class="panel-label">Tabel Iterasi Newton-Raphson</div>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>n</th>
+            <th>xₙ</th>
+            <th>f(xₙ)</th>
+            <th>f'(xₙ)</th>
+            <th>xₙ₊₁</th>
+            <th>|Δx|</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody">
+          <tr><td colspan="6" class="empty-state">— Belum ada iterasi —</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div id="resultBox">
+      <div class="result-title">Mission Complete — Akar Ditemukan</div>
+      <div class="result-grid">
+        <div class="result-item">
+          <div class="r-label">Nilai Akar x*</div>
+          <div class="r-val green" id="rTarget">—</div>
+        </div>
+        <div class="result-item">
+          <div class="r-label">Iterasi</div>
+          <div class="r-val" id="rIter">—</div>
+        </div>
+        <div class="result-item">
+          <div class="r-label">Δx Terakhir</div>
+          <div class="r-val" id="rError" style="font-size:14px;color:var(--green)">—</div>
+        </div>
+      </div>
+      <p id="rExplain" style="font-family:var(--mono);font-size:11px;color:#94a3b8;margin-top:12px;line-height:1.7;border-top:1px solid rgba(74,222,128,0.15);padding-top:10px;"></p>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── FORMAT Δx jadi angka biasa yang mudah dibaca ──
+function formatDx(dx) {
+  if (dx === 0) return '0';
+  // Tampilkan sebagai desimal biasa, bukan notasi ilmiah
+  // Cari jumlah desimal yang dibutuhkan agar angkanya kelihatan
+  if (dx >= 0.01)   return dx.toFixed(6);
+  if (dx >= 0.0001) return dx.toFixed(8);
+  // Untuk angka sangat kecil, tampilkan dalam bentuk "0,000003..." bukan "3.17e-6"
+  // Hitung berapa nol sebelum angka berarti
+  const decimals = Math.ceil(-Math.log10(dx)) + 4;
+  return dx.toFixed(Math.min(decimals, 12));
+}
+
+// ── DYNAMIC EQUATION ──
+function buildFunctions() {
+  const fxStr  = document.getElementById('fxInput').value.trim();
+  const dfxStr = document.getElementById('dfxInput').value.trim();
+  const errEl  = document.getElementById('eqError');
+  try {
+    const fTest  = new Function('x', `return ${fxStr};`);
+    const dfTest = new Function('x', `return ${dfxStr};`);
+    // test with x=1
+    const r1 = fTest(1); const r2 = dfTest(1);
+    if (!isFinite(r1) || !isFinite(r2)) throw new Error('not finite');
+    errEl.classList.remove('show');
+    // Update display
+    document.getElementById('eqDisplay').textContent = `f(x) = ${fxStr}`;
+    document.getElementById('dfDisplay').textContent = `f'(x) = ${dfxStr}`;
+    return { f: fTest, df: dfTest };
+  } catch(e) {
+    errEl.classList.add('show');
+    return null;
+  }
+}
+
+// live preview as user types
+document.getElementById('fxInput').addEventListener('input', () => {
+  document.getElementById('eqDisplay').textContent = 'f(x) = ' + document.getElementById('fxInput').value;
+});
+document.getElementById('dfxInput').addEventListener('input', () => {
+  document.getElementById('dfDisplay').textContent = "f'(x) = " + document.getElementById('dfxInput').value;
+});
+
+// ── CANVAS ENGINE ──
+const canvas = document.getElementById('simCanvas');
+const ctx    = canvas.getContext('2d');
+let W = 0, H = 0;
+
+function resize() {
+  const rect = canvas.getBoundingClientRect();
+  canvas.width  = rect.width  * devicePixelRatio;
+  canvas.height = rect.height * devicePixelRatio;
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+  W = rect.width;
+  H = rect.height;
+}
+resize();
+window.addEventListener('resize', () => { resize(); });
+
+// Stars (init once)
+const stars = Array.from({length: 70}, () => ({
+  x: Math.random(), y: Math.random() * 0.62,
+  r: Math.random() * 1.4 + 0.3,
+  a: Math.random() * 0.7 + 0.3,
+  da: (Math.random() * 0.005 + 0.002) * (Math.random() < 0.5 ? 1 : -1)
+}));
+
+// Rocket + scene state
+let rocketY  = 0.08;
+let thrustOn = false;
+let animating = false;
+let cloudX1 = 0.1, cloudX2 = 0.55, cloudX3 = 0.82;
+
+const GROUND_Y = 0.65;
+const PAD_Y    = 0.67;
+const LAND_Y   = 0.60; // final rocketY when landed
+
+function drawScene() {
+  if (!W || !H) { requestAnimationFrame(drawScene); return; }
+  ctx.clearRect(0, 0, W, H);
+
+  // Sky
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, H * GROUND_Y);
+  skyGrad.addColorStop(0,   '#03060f');
+  skyGrad.addColorStop(0.6, '#050c1a');
+  skyGrad.addColorStop(1,   '#091522');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, W, H * GROUND_Y);
+
+  // Ground
+  const gGrad = ctx.createLinearGradient(0, H * GROUND_Y, 0, H);
+  gGrad.addColorStop(0, '#0d2016');
+  gGrad.addColorStop(1, '#060f0b');
+  ctx.fillStyle = gGrad;
+  ctx.fillRect(0, H * GROUND_Y, W, H);
+
+  // Ground glow line
+  ctx.strokeStyle = 'rgba(74,222,128,0.2)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, H * GROUND_Y);
+  ctx.lineTo(W, H * GROUND_Y);
+  ctx.stroke();
+
+  // Stars
+  stars.forEach(s => {
+    s.a += s.da;
+    if (s.a > 1)   { s.a = 1;   s.da *= -1; }
+    if (s.a < 0.2) { s.a = 0.2; s.da *= -1; }
+    ctx.beginPath();
+    ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255,255,255,${s.a.toFixed(2)})`;
+    ctx.fill();
+  });
+
+  // Clouds (very subtle)
+  cloudX1 = (cloudX1 + 0.00045) % 1.15;
+  cloudX2 = (cloudX2 + 0.00028) % 1.15;
+  cloudX3 = (cloudX3 + 0.00038) % 1.15;
+  [[cloudX1, H*0.10],[cloudX2, H*0.21],[cloudX3, H*0.34]].forEach(([cx, cy]) => {
+    ctx.fillStyle = 'rgba(255,255,255,0.03)';
+    ctx.beginPath();
+    ctx.ellipse(cx * W, cy, 50, 15, 0, 0, Math.PI*2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(cx * W + 25, cy - 8, 32, 11, 0, 0, Math.PI*2);
+    ctx.fill();
+  });
+
+  // Landing pad
+  const px = W * 0.5;
+  const py = H * PAD_Y;
+  // Pad base
+  ctx.strokeStyle = 'rgba(74,222,128,0.55)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(px - 32, py); ctx.lineTo(px + 32, py);
+  ctx.stroke();
+  // Legs
+  ctx.strokeStyle = 'rgba(74,222,128,0.35)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(px - 10, py); ctx.lineTo(px - 20, py + 12);
+  ctx.moveTo(px + 10, py); ctx.lineTo(px + 20, py + 12);
+  ctx.stroke();
+  // Cross
+  ctx.strokeStyle = 'rgba(74,222,128,0.7)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(px-9,py-9); ctx.lineTo(px+9,py+9);
+  ctx.moveTo(px+9,py-9); ctx.lineTo(px-9,py+9);
+  ctx.stroke();
+  // Ring
+  ctx.strokeStyle = 'rgba(74,222,128,0.25)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(px, py, 22, 0, Math.PI*2);
+  ctx.stroke();
+  // Label
+  ctx.fillStyle = 'rgba(74,222,128,0.6)';
+  ctx.font = '10px Space Mono, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('TARGET', px, py + 30);
+
+  // Rocket
+  const rx = W * 0.5;
+  const ry = rocketY * H;
+  const rs = Math.min(W, H) * 0.055;
+
+  ctx.save();
+  ctx.translate(rx, ry);
+
+  // Flame
+  if (thrustOn) {
+    const t  = Date.now() / 90;
+    const fH = rs * (0.9 + 0.35 * Math.sin(t));
+    const fW = rs * 0.36;
+    const fGrad = ctx.createLinearGradient(0, rs*0.62, 0, rs*0.62 + fH);
+    fGrad.addColorStop(0,   'rgba(147,197,253,0.95)');
+    fGrad.addColorStop(0.35,'rgba(96,165,250,0.8)');
+    fGrad.addColorStop(1,   'rgba(56,139,253,0)');
+    ctx.fillStyle = fGrad;
+    ctx.beginPath();
+    ctx.moveTo(-fW*0.5, rs*0.62);
+    ctx.quadraticCurveTo(0, rs*0.62 + fH*0.55, 0, rs*0.62 + fH);
+    ctx.quadraticCurveTo(0, rs*0.62 + fH*0.55, fW*0.5, rs*0.62);
+    ctx.fill();
+  }
+
+  // Body
+  ctx.fillStyle = '#e2e8f0';
+  ctx.beginPath();
+  ctx.moveTo(0, -rs);
+  ctx.bezierCurveTo( rs*0.44, -rs*0.5,  rs*0.44, rs*0.4,  rs*0.34, rs*0.7);
+  ctx.lineTo(-rs*0.34, rs*0.7);
+  ctx.bezierCurveTo(-rs*0.44, rs*0.4, -rs*0.44, -rs*0.5, 0, -rs);
+  ctx.fill();
+
+  // Stripe
+  ctx.fillStyle = 'rgba(96,165,250,0.35)';
+  ctx.beginPath();
+  ctx.moveTo(-rs*0.34, rs*0.2);
+  ctx.lineTo( rs*0.34, rs*0.2);
+  ctx.lineTo( rs*0.32, rs*0.42);
+  ctx.lineTo(-rs*0.32, rs*0.42);
+  ctx.closePath();
+  ctx.fill();
+
+  // Window
+  ctx.fillStyle = '#60a5fa';
+  ctx.beginPath();
+  ctx.arc(0, -rs*0.12, rs*0.19, 0, Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(219,234,254,0.5)';
+  ctx.beginPath();
+  ctx.arc(-rs*0.06, -rs*0.17, rs*0.08, 0, Math.PI*2);
+  ctx.fill();
+
+  // Fins
+  ctx.fillStyle = '#60a5fa';
+  ctx.beginPath();
+  ctx.moveTo(-rs*0.34, rs*0.52); ctx.lineTo(-rs*0.66, rs*0.78); ctx.lineTo(-rs*0.34, rs*0.73);
+  ctx.closePath(); ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo( rs*0.34, rs*0.52); ctx.lineTo( rs*0.66, rs*0.78); ctx.lineTo( rs*0.34, rs*0.73);
+  ctx.closePath(); ctx.fill();
+
+  // Nozzle
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(-rs*0.16, rs*0.7, rs*0.32, rs*0.18);
+
+  ctx.restore();
+
+  // Altitude dashed line
+  if (thrustOn || animating) {
+    const altFrac = Math.max(0, 1 - (ry / (H * PAD_Y)));
+    ctx.setLineDash([4, 7]);
+    ctx.strokeStyle = 'rgba(96,165,250,0.18)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(rx + rs*0.55 + 10, ry);
+    ctx.lineTo(rx + rs*0.55 + 10, H * PAD_Y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(96,165,250,0.55)';
+    ctx.font = '9px Space Mono, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(`ALT ${Math.round(altFrac * 100)}%`, rx + rs*0.55 + 14, ry + 4);
+  }
+
+  requestAnimationFrame(drawScene);
+}
+drawScene();
+
+// ── SIMULATION ──
+function runSimulation() {
+  const btn = document.getElementById('startBtn');
+  if (btn.disabled) return;
+
+  // Validate equation
+  const fns = buildFunctions();
+  if (!fns) return;
+
+  const x0 = parseFloat(document.getElementById('x0').value);
+  if (isNaN(x0)) { alert('Masukkan nilai x₀ yang valid!'); return; }
+
+  // Disable button during sim
+  btn.disabled = true;
+  btn.textContent = '⟳ Menghitung...';
+  btn.classList.remove('active');
+
+  // Reset UI
+  document.getElementById('tableBody').innerHTML = '';
+  document.getElementById('resultBox').classList.remove('show');
+  document.getElementById('statTarget').textContent = '—';
+  document.getElementById('statIter').textContent   = '—';
+  document.getElementById('statError').textContent  = '—';
+  document.getElementById('statStatus').textContent = 'RUNNING';
+  document.getElementById('missionStatus').textContent = '⬡ MENGHITUNG JALUR...';
+  document.getElementById('missionStatus').classList.remove('green-status');
+  document.getElementById('progressFill').style.transition = 'none';
+  document.getElementById('progressFill').style.width = '0%';
+
+  // Reset rocket to top
+  rocketY   = 0.08;
+  thrustOn  = true;
+  animating = true;
+
+  // Newton-Raphson
+  let x    = x0;
+  let iter = 0;
+  const tol  = 0.0001;
+  const rows = [];
+  let ok = true;
+
+  while (iter < 20) {
+    const fx  = fns.f(x);
+    const dfx = fns.df(x);
+    if (!isFinite(fx) || !isFinite(dfx) || Math.abs(dfx) < 1e-12) { ok = false; break; }
+    const xnew = x - fx / dfx;
+    const dx   = Math.abs(xnew - x);
+    rows.push({ n: iter, xn: x, fxn: fx, dfxn: dfx, xn1: xnew, dx: dx });
+    x = xnew;
+    iter++;
+    if (dx < tol) break;
+  }
+
+  if (!ok || rows.length === 0) {
+    alert('Iterasi gagal — cek persamaan atau nilai x₀.');
+    btn.disabled = false;
+    btn.textContent = '▶ Mulai Simulasi';
+    thrustOn = false; animating = false;
+    return;
+  }
+
+  const finalX    = rows[rows.length - 1].xn1;
+  const finalDx   = rows[rows.length - 1].dx;
+  const totalIter = rows.length;
+
+  // Fill table with stagger
+  const tbody = document.getElementById('tableBody');
+  rows.forEach((r, i) => {
+    setTimeout(() => {
+      const nearZero = Math.abs(r.fxn) < 0.01 ? ' near-zero' : '';
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td class="td-iter">${r.n}</td>
+        <td class="td-x">${r.xn.toFixed(6)}</td>
+        <td class="td-fx${nearZero}">${r.fxn.toFixed(6)}</td>
+        <td style="color:#94a3b8;font-family:var(--mono)">${r.dfxn.toFixed(6)}</td>
+        <td class="td-x">${r.xn1.toFixed(6)}</td>
+        <td style="color:var(--amber);font-family:var(--mono)">${r.dx.toFixed(8)}</td>
+      `;
+      tbody.appendChild(tr);
+    }, i * 140);
+  });
+
+  // ── ROCKET ANIMATION (fixed: smooth easeInOut, no reversal) ──
+  const ANIM_MS  = 2600;
+  const startY   = 0.08;
+  const endY     = LAND_Y;
+  let   startTime = null;
+
+  function easeInOut(t) {
+    // smooth cubic that goes 0→1 monotonically, no overshoot
+    return t < 0.5 ? 2*t*t : 1 - Math.pow(-2*t + 2, 2) / 2;
+  }
+
+  function animRocket(ts) {
+    if (!startTime) startTime = ts;
+    const t    = Math.min(1, (ts - startTime) / ANIM_MS);
+    rocketY    = startY + (endY - startY) * easeInOut(t);
+    if (t < 1) {
+      requestAnimationFrame(animRocket);
+    }
+  }
+  requestAnimationFrame(animRocket);
+
+  // Progress bar
+  setTimeout(() => {
+    document.getElementById('progressFill').style.transition = 'width 2.6s ease-out';
+    document.getElementById('progressFill').style.width = '100%';
+  }, 50);
+
+  // Finalize after animation + table stagger done
+  const totalDelay = ANIM_MS + rows.length * 140 + 300;
+  setTimeout(() => {
+    thrustOn  = false;
+    animating = false;
+    rocketY   = LAND_Y;
+
+    document.getElementById('missionStatus').textContent = '✓ ROKET BERHASIL MENDARAT';
+    document.getElementById('missionStatus').classList.add('green-status');
+
+    document.getElementById('statTarget').textContent = finalX.toFixed(6);
+    document.getElementById('statIter').textContent   = totalIter;
+    document.getElementById('statError').textContent = formatDx(finalDx);
+    document.getElementById('statStatus').textContent = 'OPTIMAL';
+
+    document.getElementById('rTarget').textContent = finalX.toFixed(6);
+    document.getElementById('rIter').textContent   = totalIter;
+    document.getElementById('rError').textContent  = formatDx(finalDx);
+    document.getElementById('resultBox').classList.add('show');
+
+    // Penjelasan Δx dalam bahasa sederhana
+    const prevX = rows[rows.length - 1].xn;
+    document.getElementById('rExplain').innerHTML =
+      `Δx = |x<sub>${totalIter-1}</sub> − x<sub>${totalIter}</sub>| = |${prevX.toFixed(6)} − ${finalX.toFixed(6)}| = <b style="color:var(--green)">${formatDx(finalDx)}</b><br>` +
+      `Nilai ini sudah &lt; 0.0001 (batas toleransi ε), sehingga iterasi dihentikan. ` +
+      `Artinya x tidak berubah lagi secara signifikan → akar telah ditemukan.`;
+
+    btn.textContent = '✓ Misi Selesai';
+    btn.classList.add('active');
+
+    setTimeout(() => {
+      btn.textContent = '▶ Ulangi Simulasi';
+      btn.classList.remove('active');
+      btn.disabled = false;
+    }, 2500);
+
+  }, totalDelay);
+}
+</script>
+</body>
+</html>
